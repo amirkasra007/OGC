@@ -5,8 +5,8 @@ export LD_LIBRARY_PATH=$HOME/cudnn-8.9.5/lib:/usr/lib/x86_64-linux-gnu:$LD_LIBRA
 export CUDNN_INCLUDE_DIR=$HOME/cudnn-8.9.5/include
 export CUDA_HOME=/usr/local/cuda-12.2
 export LD_PRELOAD=$HOME/cudnn-8.9.5/lib/libcudnn.so
-DEFAULTSEED=2
-DEFAULTVALUE=4
+DEFAULTSEED=1
+DEFAULTVALUE=5
 seed="${1:-$DEFAULTSEED}"
 device="${2:-$DEFAULTVALUE}"
 # Debug output:
@@ -96,4 +96,4 @@ CUDA_VISIBLE_DEVICES=${device} XLA_PYTHON_CLIENT_MEM_FRACTION=.40 nice -n 5 pyth
 --test_n_episodes=10 \
 --test_env_names=Overcooked-CoordRing6_9,Overcooked-ForcedCoord6_9,Overcooked-CounterCircuit6_9,Overcooked-AsymmAdvantages6_9,Overcooked-CrampedRoom6_9 \
 --overcooked_test_normalize_obs=True \
---xpid=SEED_${seed}_plr-overcooked6x9w15_fs_IMAGE-rpf_p0.8b4000t0.1s0.3m0.5r_mdef20bat_r1s_32p_1e_400t_ae1e-05_smm-ppo_lr0.0003g0.999cv0.5ce0.01e8mb4l0.98_pc0.2_h64cf32fc2se5ba_re_lstm_h64__SoftMoE_4E_32S___0
+--xpid="SEED_${seed}_plr-overcooked6x9w15_fs_IMAGE-rpf_p0.8b4000t0.1s0.3m0.5r_mdef20bat_r1s_32p_1e_400t_ae1e-05_smm-ppo_lr0.0003g0.999cv0.5ce0.01e8mb4l0.98_pc0.2_h64cf32fc2se5ba_re_lstm_h64__SoftMoE_4E_32S___0"
