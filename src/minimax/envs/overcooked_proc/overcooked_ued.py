@@ -15,6 +15,7 @@ from jax import lax
 from typing import Dict, Tuple
 import chex
 from flax import struct
+from jax.nn import one_hot
 
 from minimax.envs.overcooked_proc.overcooked import DIR_TO_VEC, EnvState
 
@@ -142,8 +143,8 @@ class UEDOvercooked(environment.Environment):
             terminal=False,
         )
 
-        print("Initialized Encoding in reset_env:", encoding)  # Debugging print
-        print(f"✅ [UEDOvercooked] Environment reset with params: height={self.params.height}, width={self.params.width}, n_walls={self.params.n_walls}")
+        # print("Initialized Encoding in reset_env:", encoding)  # Debugging print
+        # print(f"✅ [UEDOvercooked] Environment reset with params: height={self.params.height}, width={self.params.width}, n_walls={self.params.n_walls}")
 
         obs = self._add_noise_to_obs(
             noise_rng,
@@ -242,9 +243,18 @@ class UEDOvercooked(environment.Environment):
             {},
         )
 
+
+    #########For SINGLE AGENT##########   
+    # def _one_hot_inventory_map(self, obj_id, pos, h, w):
+    #     """Return a (h, w) map with 1 at agent pos if holding obj_id, else all 0."""
+    #     return jnp.zeros((h, w), dtype=jnp.uint8).at[pos[1], pos[0]].set(1 if obj_id else 0)
+
+    ###############For PAIRED AGENTS#################
     def _one_hot_inventory_map(self, obj_id, pos, h, w):
-        """Return a (h, w) map with 1 at agent pos if holding obj_id, else all 0."""
-        return jnp.zeros((h, w), dtype=jnp.uint8).at[pos[1], pos[0]].set(1 if obj_id else 0)
+        val = jnp.asarray(obj_id, dtype=jnp.uint8)  # works with bool or traced bool
+        return jnp.zeros((h, w), dtype=jnp.uint8).at[pos[1], pos[0]].set(val)
+
+
 
     def get_env_instance(self, key: chex.PRNGKey, state: UEDEnvState) -> chex.Array:
         """
@@ -256,7 +266,7 @@ class UEDOvercooked(environment.Environment):
         w = params.width
         enc = state.encoding
 
-        # 🛑 Debugging: Print the full encoding array
+        # Debugging: Print the full encoding array
         # print("🔍 Encoding Array:", enc)
 
         # Extract object positions from encoding
@@ -280,9 +290,9 @@ class UEDOvercooked(environment.Environment):
 
         ######## Debugging: Check if indices are valid #############
         max_grid_idx = h * w - 1
-        if enc[goal_pos_1_idx] > max_grid_idx or enc[onion_pos_1_idx] > max_grid_idx or \
-        enc[pot_pos_1_idx] > max_grid_idx or enc[bowl_pos_1_idx] > max_grid_idx:
-            print("⚠ Warning: Some object indices exceed grid bounds!")
+        # if enc[goal_pos_1_idx] > max_grid_idx or enc[onion_pos_1_idx] > max_grid_idx or \
+        # enc[pot_pos_1_idx] > max_grid_idx or enc[bowl_pos_1_idx] > max_grid_idx:
+        #     print("⚠ Warning: Some object indices exceed grid bounds!")
 
         ##########PAIRED AGENT DIRECTIONS########## 
 #         # stack all four out-of-bounds checks into a boolean array
@@ -302,6 +312,10 @@ class UEDOvercooked(environment.Environment):
 #             lambda _: None,
 #             operand=None
 # )
+
+
+
+
         # === Extract object positions from encoding ===
         if params.fixed_n_wall_steps:
             n_walls = params.n_walls  # Fixed number of walls
@@ -342,7 +356,7 @@ class UEDOvercooked(environment.Environment):
         wall_map = wall_map.reshape(-1)
 
         occupied_mask = wall_map
-        print(f"Occupied Mask:\n{occupied_mask.reshape(self.params.height, self.params.width)}")
+        # print(f"Occupied Mask:\n{occupied_mask.reshape(self.params.height, self.params.width)}")
 
         """Agents should always end up on an empty square. If they are placed on a wall pick randomly."""
         is_occupied = occupied_mask[enc[agent_pos_1_idx]] == 1
@@ -571,6 +585,83 @@ class UEDOvercooked(environment.Environment):
             objects=obj_tensor,
         ))
 
+
+    def _compute_oc_ac_stacks(self, state: UEDEnvState):
+        """
+        Internal helper: rebuild maze_map for the current state and return
+        (oc_stack, ac_stack) with shape [H, W, C].
+        """
+        instance = self.get_env_instance(jax.random.PRNGKey(0), state)
+        h = self.params.height
+        w = self.params.width
+
+        onion_pos = jnp.zeros((h, w), dtype=jnp.uint8)
+        plate_pos = jnp.zeros((h, w), dtype=jnp.uint8)
+        dish_pos = jnp.zeros((h, w), dtype=jnp.uint8)
+        pot_status = jnp.ones((h, w), dtype=jnp.uint8) * 23
+
+        # pot_status = jnp.ones(
+        #     (instance.wall_map.reshape(-1).shape,),
+        #     dtype=jnp.uint8,
+        # ) * 23
+
+        agent_dir = DIR_TO_VEC.at[instance.agent_dir_idx].get()
+
+        maze_map = make_overcooked_map(
+            wall_map=instance.wall_map,
+            goal_pos=instance.goal_pos,
+            agent_pos=instance.agent_pos,
+            agent_dir_idx=instance.agent_dir_idx,
+            plate_pile_pos=instance.plate_pile_pos,
+            onion_pile_pos=instance.onion_pile_pos,
+            pot_pos=instance.pot_pos,
+            pot_status=pot_status,
+            onion_pos=onion_pos,
+            plate_pos=plate_pos,
+            dish_pos=dish_pos,
+            pad_obs=True,
+            num_agents=2,
+            agent_view_size=5,
+        )
+
+        padding = 4
+        maze_crop = maze_map[padding:-padding, padding:-padding, :]
+
+        oc_stack, ac_stack = self.get_object_representation(
+            state,
+            maze_crop,
+            return_both=True,
+        )
+        return oc_stack, ac_stack
+
+    def get_oc_vector(self, state: UEDEnvState):
+        """
+        Return a 1D OC feature vector for the given state.
+        Shape: [H * W * 7]
+        """
+        oc_stack, _ = self._compute_oc_ac_stacks(state)
+        return oc_stack.reshape(-1)
+
+    def get_ac_vector(self, state: UEDEnvState):
+        """
+        Return a 1D AC feature vector for the given state.
+        Shape: [H * W * 16]
+        """
+        _, ac_stack = self._compute_oc_ac_stacks(state)
+        return ac_stack.reshape(-1)
+
+    def get_ocac_vector(self, state: UEDEnvState):
+        """
+        Return a 1D OC+AC feature vector for the given state.
+        Shape: [H * W * (7 + 16)]
+        """
+        oc_stack, ac_stack = self._compute_oc_ac_stacks(state)
+        ocac = jnp.concatenate([oc_stack, ac_stack], axis=-1)
+        return ocac.reshape(-1)
+
+
+
+
     @property
     def default_params(self):
         return EnvParams()
@@ -646,11 +737,11 @@ class UEDOvercooked(environment.Environment):
         instance = self.get_env_instance(jax.random.PRNGKey(0), state)
 
         # Debugging: Print instance object positions
-        print("Instance Object Positions:")
-        print(f"Onion Piles:\n{instance.onion_pile_pos}")
-        print(f"Pots:\n{instance.pot_pos}")
-        print(f"Plates:\n{instance.plate_pile_pos}")
-        print(f"Goals:\n{instance.goal_pos}")
+        # print("Instance Object Positions:")
+        # print(f"Onion Piles:\n{instance.onion_pile_pos}")
+        # print(f"Pots:\n{instance.pot_pos}")
+        # print(f"Plates:\n{instance.plate_pile_pos}")
+        # print(f"Goals:\n{instance.goal_pos}")
 
         # Compute maximum number of each object type
         max_onions = jnp.sum(instance.onion_pile_pos)    # Count of onion piles
@@ -660,12 +751,78 @@ class UEDOvercooked(environment.Environment):
 
         total_objects = max_onions + max_pots + max_plates + max_goals
 
-        print(f"Max Objects -> Onions: {max_onions}, Pots: {max_pots}, Plates: {max_plates}, Goals: {max_goals}")
+        # print(f"Max Objects -> Onions: {max_onions}, Pots: {max_pots}, Plates: {max_plates}, Goals: {max_goals}")
 
         return total_objects  # Total number of objects in the environment
 
-    def get_object_representation(self, state: UEDEnvState, maze_map: jnp.ndarray ) -> jnp.ndarray:
+
+    def _relative_dx_dy_for_object(self, obj_map: jnp.ndarray,
+                                agent_xy: jnp.ndarray,
+                                H: int, W: int,
+                                normalize: bool = True) -> tuple[jnp.ndarray, jnp.ndarray]:
+        """
+        obj_map: [H, W], 0/1 at object cells
+        agent_xy: [2] = (ax, ay) in grid coordinates (x = col, y = row)
+        returns (dx_map, dy_map) with nonzero values ONLY at object cells.
+        """
+        ay = agent_xy[1]
+        ax = agent_xy[0]
+
+        ys, xs = jnp.indices((H, W))                 # ys = row (y), xs = col (x)
+        dx = (xs - ax).astype(jnp.float32)
+        dy = (ys - ay).astype(jnp.float32)
+
+        if normalize:
+            # map to roughly [-1, 1]
+            denom_x = jnp.maximum(1.0, (W - 1))
+            denom_y = jnp.maximum(1.0, (H - 1))
+            dx = dx / denom_x
+            dy = dy / denom_y
+
+        obj_mask = obj_map.astype(jnp.float32)
+        return dx * obj_mask, dy * obj_mask
+
+
+    def _build_agent_centric_stack(self,instance,
+                                onion_map: jnp.ndarray,
+                                pot_map: jnp.ndarray,
+                                plate_map: jnp.ndarray,
+                                goal_map: jnp.ndarray,
+                                H: int, W: int,
+                                normalize: bool = True) -> jnp.ndarray:
+        """
+        Builds 16 channels total:
+        For agent 0: (dx,dy) for onion, pot, plate, goal  -> 8 ch
+        For agent 1: (dx,dy) for onion, pot, plate, goal  -> 8 ch
+        Output shape: [H, W, 16] float32
+        """
+        # instance.agent_pos: assumed shape [2, 2] = [[x0,y0],[x1,y1]]
+        a0_xy = jnp.array([instance.agent_pos[0][0], instance.agent_pos[0][1]], dtype=jnp.int32)
+        a1_xy = jnp.array([instance.agent_pos[1][0], instance.agent_pos[1][1]], dtype=jnp.int32)
+
+        def pair(obj):
+            dx0, dy0 = self._relative_dx_dy_for_object(obj, a0_xy, H, W, normalize)
+            dx1, dy1 = self._relative_dx_dy_for_object(obj, a1_xy, H, W, normalize)
+            return (dx0, dy0, dx1, dy1)
+
+        dx0_on, dy0_on, dx1_on, dy1_on = pair(onion_map)
+        dx0_po, dy0_po, dx1_po, dy1_po = pair(pot_map)
+        dx0_pl, dy0_pl, dx1_pl, dy1_pl = pair(plate_map)
+        dx0_go, dy0_go, dx1_go, dy1_go = pair(goal_map)
+
+        ac_chans = [
+            dx0_on, dy0_on, dx0_po, dy0_po, dx0_pl, dy0_pl, dx0_go, dy0_go,
+            dx1_on, dy1_on, dx1_po, dy1_po, dx1_pl, dy1_pl, dx1_go, dy1_go,
+        ]
+        return jnp.stack(ac_chans, axis=-1).astype(jnp.float32)  # [H, W, 16]
+
+
+    def get_object_representation(self, state: UEDEnvState, maze_map: jnp.ndarray, return_both: bool = False, mode: str = "ac") -> jnp.ndarray:
         """Returns a dynamic, agent-friendly object-centric representation tensor."""
+
+        """# mode: "oc", "ac", or "oc+ac" (for future use)
+
+        If return_both=True, returns (oc_stack, ac_stack) instead of a single tensor."""
 
         instance = self.get_env_instance(jax.random.PRNGKey(0), state)
         h, w = self.params.height, self.params.width
@@ -702,13 +859,14 @@ class UEDOvercooked(environment.Environment):
         n_object_types = len(OBJECT_TO_INDEX)
         object_one_hot = jax.nn.one_hot(object_layer, num_classes=n_object_types, dtype=jnp.uint8)  # shape: (h, w, n_types)
 
-
-        # === Agent direction maps ===
+       
         dir_maps_0 = []
         dir_maps_1 = []
         agent_dir_0 = instance.agent_dir_idx[0]
         agent_dir_1 = instance.agent_dir_idx[1]
 
+
+         # === Agent direction maps for single Agents ===
         for dir_idx in range(4):  # 4 directions: up, right, down, left
             dir_map_0 = jnp.zeros((h, w), dtype=jnp.uint8).at[
                 instance.agent_pos[0][1], instance.agent_pos[0][0]
@@ -722,26 +880,20 @@ class UEDOvercooked(environment.Environment):
 
 
 
-        ##########PAIRED AGENT DIRECTIONS########## 
-        # # agent_dir_0 and agent_dir_1 are scalars (possibly traced)
-        # # instance.agent_pos[i] == (x,y)
+        # ##########PAIRED AGENT DIRECTIONS########## 
         # x0, y0 = instance.agent_pos[0]
         # x1, y1 = instance.agent_pos[1]
 
-        # # build one‐hot direction vectors of length 4
-        # one_hot_dir0 = jax.nn.one_hot(agent_dir_0, num_classes=4, dtype=jnp.uint8)  # shape (4,)
-        # one_hot_dir1 = jax.nn.one_hot(agent_dir_1, num_classes=4, dtype=jnp.uint8)  # shape (4,)
+        # oh0 = one_hot(agent_dir_0, num_classes=4, dtype=jnp.uint8)  # (4,)
+        # oh1 = one_hot(agent_dir_1, num_classes=4, dtype=jnp.uint8)  # (4,)
 
-        # # allocate a (h, w, 4) tensor and set the last‐axis slice at the agent pos
-        # dir_stack_0 = jnp.zeros((h, w, 4), dtype=jnp.uint8)
-        # dir_stack_0 = dir_stack_0.at[y0, x0, :].set(one_hot_dir0)
+        # dir_stack_0 = jnp.zeros((h, w, 4), dtype=jnp.uint8).at[y0, x0, :].set(oh0)
+        # dir_stack_1 = jnp.zeros((h, w, 4), dtype=jnp.uint8).at[y1, x1, :].set(oh1)
 
-        # dir_stack_1 = jnp.zeros((h, w, 4), dtype=jnp.uint8)
-        # dir_stack_1 = dir_stack_1.at[y1, x1, :].set(one_hot_dir1)
-
-        # # if you still need a list of 4 (h,w) maps:
+        # # If you still need lists of (h,w) maps:
         # dir_maps_0 = [dir_stack_0[..., i] for i in range(4)]
         # dir_maps_1 = [dir_stack_1[..., i] for i in range(4)]
+
 
 
         # Get Inventory Info & Agent Positions
@@ -776,19 +928,46 @@ class UEDOvercooked(environment.Environment):
         loose_dish_map  = (object_layer == OBJECT_TO_INDEX['dish']).astype(jnp.uint8)
 
         # === Stack all features into a single tensor ===
-        object_tensor = jnp.stack([
-            onion_map,        # [h, w]
-            pot_map,          # [h, w]
-            plate_map,        # [h, w]
-            goal_map,         # [h, w]
-            agent_maps[0],    # [h, w]
-            agent_maps[1],    # [h, w]
-            wall_map,          # [h, w]
-            # loose_onion_map,   # new
-            # loose_plate_map,   # new
-            # loose_dish_map,
-            # normalized_pot_status
-        ], axis=-1)  # [h, w, 7]
+
+
+    # --- OC stack (7 ch) ---
+        oc_stack = jnp.stack(
+            [
+                onion_map,
+                pot_map,
+                plate_map,
+                goal_map,
+                agent_maps[0],
+                agent_maps[1],
+                wall_map,
+            ],
+            axis=-1,
+        ).astype(jnp.float32)  # [H, W, 7]
+
+        # --- AC stack (16 ch) ---
+        ac_stack = self._build_agent_centric_stack(
+            instance=instance,
+            onion_map=onion_map,
+            pot_map=pot_map,
+            plate_map=plate_map,
+            goal_map=goal_map,
+            H=h, W=w,
+            normalize=True,   # set False if prefer raw tile deltas are needed
+        )  # [H, W, 16]
+
+        # object_tensor = jnp.stack([
+        #     onion_map,        # [h, w]
+        #     pot_map,          # [h, w]
+        #     plate_map,        # [h, w]
+        #     goal_map,         # [h, w]
+        #     agent_maps[0],    # [h, w]
+        #     agent_maps[1],    # [h, w]
+        #     wall_map,          # [h, w]
+        #     # loose_onion_map,   # new
+        #     # loose_plate_map,   # new
+        #     # loose_dish_map,
+        #     # normalized_pot_status
+        # ], axis=-1)  # [h, w, 7]
 
         # object_tensor = jnp.concatenate([
         #     object_tensor,
@@ -802,9 +981,37 @@ class UEDOvercooked(environment.Environment):
         #     object_one_hot
         # ], axis=-1)
 
-        print(f"Final Agent-Friendly Object Tensor Shape: {object_tensor.shape}")
-        print(f"Agent-Friendly Object Tensor: {object_tensor}")
+        # === New: allow callers to get both stacks ===
+        if return_both:
+            return oc_stack, ac_stack
+        
+        # === Backwards-compatible single-tensor path ===
+        if mode == "oc":
+            object_tensor = oc_stack
+        elif mode == "ac":
+            object_tensor = ac_stack
+        elif mode == "oc+ac":
+            object_tensor = jnp.concatenate([oc_stack, ac_stack], axis=-1)  # [H, W, 23]
+        else:
+            raise ValueError(f"Unknown mode '{mode}', expected 'oc', 'ac', or 'oc+ac'.")
+
+        object_tensor = ac_stack
+        # print(f"Final Agent-Friendly Object Tensor Shape: {object_tensor.shape}")
+        # print(f"Agent-Friendly Object Tensor: {object_tensor}")
         return object_tensor
+
+
+"""SCoBots
+Core Idea: RL agents are forced to pass through concept bottlenecks (layers of interpretable representations).
+
+Stage 1: Extract object properties (e.g., ball position, paddle position, color). (OCR) ✅
+
+Stage 2: Extract relational concepts (e.g., distance between ball and paddle, speed, orientation). 
+
+Stage 3: Action selection is made from these interpretable features (sometimes via decision trees for full transparency).
+
+"""
+
 
 if __name__ == "__main__":
     env = UEDOvercooked()
@@ -838,8 +1045,8 @@ if __name__ == "__main__":
     obj_grid = env.get_object_representation(state ,maze_map_cropped)
 
     # obj_grid = env.get_object_representation(state)
-    print("Unified Object Grid Shape:", obj_grid.shape)
-    print("Unified Object Grid Shape:", obj_grid)
+    # print("Unified Object Grid Shape:", obj_grid.shape)
+    # print("Unified Object Grid Shape:", obj_grid)
 
     obj_types = ['onion', 'pot', 'plate', 'goal']
     for i, name in enumerate(obj_types):
