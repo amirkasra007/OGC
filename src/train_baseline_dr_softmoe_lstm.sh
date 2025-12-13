@@ -7,8 +7,11 @@ export CUDA_HOME=/usr/local/cuda-12.2
 export LD_PRELOAD=$HOME/cudnn-8.9.5/lib/libcudnn.so
 export WANDB_DISABLED=true
 
-DEFAULTSEED=5
+DEFAULTSEED=3
+DEFAULTVALUE=3
+
 seed="${1:-$DEFAULTSEED}"
+device="${2:-$DEFAULTVALUE}"
 
 # Debug output:
 echo "Python: $(which python)"
@@ -17,7 +20,7 @@ echo "LD_LIBRARY_PATH: $LD_LIBRARY_PATH"
 echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
 nvidia-smi
 
-CUDA_VISIBLE_DEVICES=5 XLA_PYTHON_CLIENT_MEM_FRACTION=.40 nice -n 5 python3 -m minimax.train \
+CUDA_VISIBLE_DEVICES=${device} XLA_PYTHON_CLIENT_MEM_FRACTION=.40 nice -n 5 python3 -m minimax.train \
 --wandb_mode=online \
 --wandb_project=overcooked-minimax-jax \
 --wandb_entity=${WANDB_ENTITY} \

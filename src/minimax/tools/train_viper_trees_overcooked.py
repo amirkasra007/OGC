@@ -143,7 +143,7 @@ if __name__ == "__main__":
 
     checkpoint_path = "checkpoint.pkl" 
     meta_path = "meta.json"     
-    data_dir = "viper_data_all"              
+    data_dir = "viper_data_oc"              
 
     main(
         checkpoint_path=checkpoint_path,

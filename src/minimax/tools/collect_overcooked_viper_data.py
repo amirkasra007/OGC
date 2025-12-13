@@ -256,18 +256,18 @@ if __name__ == "__main__":
 
     cfg = meta["config"]
     env_args = cfg.get("env_args", {})
-    # env_kwargs = env_args  # if shape is directly usable by UEDOvercooked
-    env_kwargs = {
-        "height": env_args["height"],
-        "width": env_args["width"],
-        "n_walls": env_args["n_walls"],
-        "noise_dim": 16,
-        "replace_wall_pos": env_args["replace_wall_pos"],
-        "fixed_n_wall_steps": False,
-        "first_wall_pos_sets_budget": False,
-        "use_seq_actions": False,
-        "normalize_obs": False,
-    }
+    env_kwargs = env_args  # if shape is directly usable by UEDOvercooked
+    # env_kwargs = {
+    #     "height": env_args["height"],
+    #     "width": env_args["width"],
+    #     "n_walls": env_args["n_walls"],
+    #     "noise_dim": 16,
+    #     "replace_wall_pos": env_args["replace_wall_pos"],
+    #     "fixed_n_wall_steps": False,
+    #     "first_wall_pos_sets_budget": False,
+    #     "use_seq_actions": False,
+    #     "normalize_obs": False,
+    # }
     # with open(checkpoint_path, "rb") as f:
     #     ckpt = pickle.load(f)
     # print(type(ckpt))
