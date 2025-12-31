@@ -10,13 +10,13 @@ from joblib import dump
 
 # Adjust this import to your actual path:
 # We reuse the SAME load_oracle_policy you wrote for Step 3/4.
-from collect_overcooked_viper_data import load_oracle_policy
+from minimax.tools.collect_overcooked_viper_data import load_oracle_policy
 
 
 
 def compute_viper_weights_oc(weights_array):
     """
-    Compute VIPER-style importance weights for each state, using OC and the oracle.
+    Compute VIPER-style importance weights for each state, using OC+AC and the oracle.
 
     oc_obs:   np array [N, D_oc]   (OC features)
     actions:  np array [N]         (oracle actions)

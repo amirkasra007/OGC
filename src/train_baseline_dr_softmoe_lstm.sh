@@ -7,8 +7,8 @@ export CUDA_HOME=/usr/local/cuda-12.2
 export LD_PRELOAD=$HOME/cudnn-8.9.5/lib/libcudnn.so
 export WANDB_DISABLED=true
 
-DEFAULTSEED=3
-DEFAULTVALUE=3
+DEFAULTSEED=1
+DEFAULTVALUE=0
 
 seed="${1:-$DEFAULTSEED}"
 device="${2:-$DEFAULTVALUE}"

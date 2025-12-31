@@ -252,22 +252,22 @@ class ACStudentActorModel(BasicModel):
                 masks: B length vector of done masks
         """
         if isinstance(x, dict):
-            img = x['image']
+            img_feat  = x['image']
             obj = x.get('objects', None)
 
             if obj is not None:
-                x = jnp.concatenate([img, obj], axis=-1)
+                img_feat  = jnp.concatenate([img_feat , obj], axis=-1)
             else:
-                x = img
+                x = img_feat
         else:
-            img = x
+            img_feat  = x
 
         if self.rnn is not None:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat.shape[:-3]
+            x = self.conv(img_feat)
         else:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat.shape[:-3]
+            x = self.conv(img_feat)
 
         if self.is_soft_moe:
             initial_shape = x.shape
@@ -351,22 +351,22 @@ class ACStudentCriticModel(BasicModel):
                 masks: B length vector of done masks
         """
         if isinstance(x, dict):
-            img = x['image']
+            img_feat  = x['image']
             obj = x.get('objects', None)
 
             if obj is not None:
-                x = jnp.concatenate([img, obj], axis=-1)
+                img_feat  = jnp.concatenate([img_feat , obj], axis=-1)
             else:
-                x = img
+                x = img_feat 
         else:
-            img = x
+            img_feat  = x
 
         if self.rnn is not None:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat.shape[:-3]
+            x = self.conv(img_feat )
         else:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat .shape[:-3]
+            x = self.conv(img_feat )
 
         if self.is_soft_moe:
             initial_shape = x.shape
@@ -451,23 +451,23 @@ class ACStudentModel(BasicModel):
                 masks: B length vector of done masks
         """
         if isinstance(x, dict):
-            img = x['image']
+            img_feat  = x['image']
             obj = x.get('objects', None)
 
             if obj is not None:
-                x = jnp.concatenate([img, obj], axis=-1)
+                img_feat  = jnp.concatenate([img_feat , obj], axis=-1)
             else:
-                x = img
+                x = img_feat 
         else:
-            img = x
+            img_feat  = x
 
         if self.rnn is not None:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat.shape[:-3]
+            x = self.conv(img_feat)
             x = x.reshape(*batch_dims, -1)
         else:
-            batch_dims = img.shape[:-3]
-            x = self.conv(img)
+            batch_dims = img_feat.shape[:-3]
+            x = self.conv(img_feat )
             x = x.reshape(*batch_dims, -1)
 
         if self.rnn is not None:
@@ -493,108 +493,108 @@ class ACTeacherModel(BasicModel):
     of concatenating a noise vector.
     """
 
-    # def __call__(self, x, carry=None, reset=None):
-    #     """
-    #     Inputs:
-    #             x: B x h x w observations
-    #             hxs: B x hx_dim hidden states
-    #             masks: B length vector of done masks
-    #     """
-    #     if isinstance(x, dict):
-    #         img = x['image']
-    #         obj = x.get('objects', None)
-
-    #         if obj is not None:
-    #             x = jnp.concatenate([img, obj], axis=-1)
-    #         else:
-    #             x = img
-    #     else:
-    #         img = x
-
-    #     time = x['time']
-    #     noise = x.get('noise')
-    #     aux = x.get('aux')
-
-    #     if self.rnn is not None:
-    #         batch_dims = img.shape[:2]
-    #         x = self.conv(img).reshape(*batch_dims, -1)
-    #     else:
-    #         batch_dims = img.shape[:1]
-    #         x = self.conv(img).reshape(*batch_dims, -1)
-
-    #     if self.fc_scalar is not None:
-    #         if self.n_scalar_embeddings == 0:
-    #             time /= self.max_scalar
-
-    #         scalar_emb = self.fc_scalar(time).reshape(*batch_dims, -1)
-    #         x = jnp.concatenate([x, scalar_emb], axis=-1)
-
-    #     if noise is not None:
-    #         noise = noise.reshape(*batch_dims, -1)
-    #         x = jnp.concatenate([x, noise], axis=-1)
-
-    #     if aux is not None:
-    #         x = jnp.concatenate([x, aux], axis=-1)
-
-    #     if self.rnn is not None:
-    #         if self.recurrent_arch == 's5':
-    #             x = self.embed_pre_s5(x)
-    #             carry, x = self.rnn(carry, x, reset)
-    #         else:
-    #             carry, x = self.rnn(carry, (x, reset))
-
-    #     logits = self.pi_head(x)
-
-    #     v = self.v_head(x)
-
-    #     return v, logits, carry
-
-    ########solution for paired agent############
     def __call__(self, x, carry=None, reset=None):
+        """
+        Inputs:
+                x: B x h x w observations
+                hxs: B x hx_dim hidden states
+                masks: B length vector of done masks
+        """
         if isinstance(x, dict):
-            obs = x
-            img = obs['image']
-            obj = obs.get('objects', None)
-            img_feat = jnp.concatenate([img, obj], axis=-1) if obj is not None else img
-            time = obs['time']
-            noise = obs.get('noise')
-            aux = obs.get('aux')
-        else:
-            # fallback if a flat array ever arrives
-            img_feat, time, noise, aux = x, None, None, None
+            img_feat  = x['image']
+            obj = x.get('objects', None)
 
-        # conv → flat
-        if self.rnn is not None:
-            batch_dims = img_feat.shape[:2]
-            x_feat = self.conv(img_feat).reshape(*batch_dims, -1)
-        else:
-            batch_dims = img_feat.shape[:1]
-            x_feat = self.conv(img_feat).reshape(*batch_dims, -1)
-
-        # scalar/time embedding (only if present)
-        if self.fc_scalar is not None and time is not None:
-            if self.n_scalar_embeddings == 0:
-                scalar_emb = self.fc_scalar(time / self.max_scalar).reshape(*batch_dims, -1)
+            if obj is not None:
+                img_feat = jnp.concatenate([img_feat , obj], axis=-1)
             else:
-                time_idx = jnp.clip(time, 0, self.n_scalar_embeddings - 1).astype(jnp.int32)
-                scalar_emb = self.fc_scalar(time_idx).reshape(*batch_dims, -1)
-            x_feat = jnp.concatenate([x_feat, scalar_emb], axis=-1)
+                x = img_feat 
+        else:
+            img_feat  = x
+
+        time = x['time']
+        noise = x.get('noise')
+        aux = x.get('aux')
+
+        if self.rnn is not None:
+            batch_dims = img_feat .shape[:2]
+            x = self.conv(img_feat ).reshape(*batch_dims, -1)
+        else:
+            batch_dims = img_feat .shape[:1]
+            x = self.conv(img_feat ).reshape(*batch_dims, -1)
+
+        if self.fc_scalar is not None:
+            if self.n_scalar_embeddings == 0:
+                time /= self.max_scalar
+
+            scalar_emb = self.fc_scalar(time).reshape(*batch_dims, -1)
+            x = jnp.concatenate([x, scalar_emb], axis=-1)
 
         if noise is not None:
-            x_feat = jnp.concatenate([x_feat, noise.reshape(*batch_dims, -1)], axis=-1)
+            noise = noise.reshape(*batch_dims, -1)
+            x = jnp.concatenate([x, noise], axis=-1)
+
         if aux is not None:
-            x_feat = jnp.concatenate([x_feat, aux], axis=-1)
+            x = jnp.concatenate([x, aux], axis=-1)
 
         if self.rnn is not None:
             if self.recurrent_arch == 's5':
-                x_feat = self.embed_pre_s5(x_feat)
-                carry, x_feat = self.rnn(carry, x_feat, reset)
+                x = self.embed_pre_s5(x)
+                carry, x = self.rnn(carry, x, reset)
             else:
-                carry, x_feat = self.rnn(carry, (x_feat, reset))
+                carry, x = self.rnn(carry, (x, reset))
 
-        logits = self.pi_head(x_feat)
-        v = self.v_head(x_feat)
+        logits = self.pi_head(x)
+
+        v = self.v_head(x)
+
         return v, logits, carry
+
+    # ########solution for paired agent############
+    # def __call__(self, x, carry=None, reset=None):
+    #     if isinstance(x, dict):
+    #         obs = x
+    #         img = obs['image']
+    #         obj = obs.get('objects', None)
+    #         img_feat = jnp.concatenate([img, obj], axis=-1) if obj is not None else img
+    #         time = obs['time']
+    #         noise = obs.get('noise')
+    #         aux = obs.get('aux')
+    #     else:
+    #         # fallback if a flat array ever arrives
+    #         img_feat, time, noise, aux = x, None, None, None
+
+    #     # conv → flat
+    #     if self.rnn is not None:
+    #         batch_dims = img_feat.shape[:2]
+    #         x_feat = self.conv(img_feat).reshape(*batch_dims, -1)
+    #     else:
+    #         batch_dims = img_feat.shape[:1]
+    #         x_feat = self.conv(img_feat).reshape(*batch_dims, -1)
+
+    #     # scalar/time embedding (only if present)
+    #     if self.fc_scalar is not None and time is not None:
+    #         if self.n_scalar_embeddings == 0:
+    #             scalar_emb = self.fc_scalar(time / self.max_scalar).reshape(*batch_dims, -1)
+    #         else:
+    #             time_idx = jnp.clip(time, 0, self.n_scalar_embeddings - 1).astype(jnp.int32)
+    #             scalar_emb = self.fc_scalar(time_idx).reshape(*batch_dims, -1)
+    #         x_feat = jnp.concatenate([x_feat, scalar_emb], axis=-1)
+
+    #     if noise is not None:
+    #         x_feat = jnp.concatenate([x_feat, noise.reshape(*batch_dims, -1)], axis=-1)
+    #     if aux is not None:
+    #         x_feat = jnp.concatenate([x_feat, aux], axis=-1)
+
+    #     if self.rnn is not None:
+    #         if self.recurrent_arch == 's5':
+    #             x_feat = self.embed_pre_s5(x_feat)
+    #             carry, x_feat = self.rnn(carry, x_feat, reset)
+    #         else:
+    #             carry, x_feat = self.rnn(carry, (x_feat, reset))
+
+    #     logits = self.pi_head(x_feat)
+    #     v = self.v_head(x_feat)
+    #     return v, logits, carry
 
 # Register models
 if hasattr(__loader__, 'name'):

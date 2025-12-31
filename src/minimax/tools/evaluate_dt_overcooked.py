@@ -6,7 +6,7 @@ import jax
 
 from joblib import load
 from minimax.envs.overcooked_proc.overcooked_ued import UEDOvercooked
-
+import inspect
 
 def get_feature_vec(env, state, mode: str):
     """
@@ -95,6 +95,11 @@ def main(meta_path, trees_dir, num_episodes=20):
     env_args = cfg.get("env_args", {})
     env_kwargs = env_args  
 
+
+    sig = inspect.signature(UEDOvercooked.__init__)
+    allowed = set(sig.parameters.keys()) - {"self"}
+    env_kwargs = {k: v for k, v in env_kwargs.items() if k in allowed}
+    
     env = UEDOvercooked(**env_kwargs)
 
     dt_oc_path = trees_dir / "dt_oc.joblib"
@@ -132,7 +137,7 @@ def main(meta_path, trees_dir, num_episodes=20):
 if __name__ == "__main__":
 
 
-    meta_path = "meta.json"      
+    meta_path = "/home/aamini/ogc2/OGC/src/minimax/tools/meta.json"
     trees_dir = "viper_trees"
 
     main(meta_path=meta_path, trees_dir=trees_dir, num_episodes=20)

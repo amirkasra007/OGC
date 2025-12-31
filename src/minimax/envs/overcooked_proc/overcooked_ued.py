@@ -145,8 +145,8 @@ class UEDOvercooked(environment.Environment):
             terminal=False,
         )
 
-        print("Initialized Encoding in reset_env:", encoding)  # Debugging print
-        print(f"✅ [UEDOvercooked] Environment reset with params: height={self.params.height}, width={self.params.width}, n_walls={self.params.n_walls}")
+        # print("Initialized Encoding in reset_env:", encoding)  # Debugging print
+        # print(f"✅ [UEDOvercooked] Environment reset with params: height={self.params.height}, width={self.params.width}, n_walls={self.params.n_walls}")
 
         obs = self._add_noise_to_obs(
             noise_rng,
@@ -358,7 +358,7 @@ class UEDOvercooked(environment.Environment):
         wall_map = wall_map.reshape(-1)
 
         occupied_mask = wall_map
-        print(f"Occupied Mask:\n{occupied_mask.reshape(self.params.height, self.params.width)}")
+        # print(f"Occupied Mask:\n{occupied_mask.reshape(self.params.height, self.params.width)}")
 
         """Agents should always end up on an empty square. If they are placed on a wall pick randomly."""
         is_occupied = occupied_mask[enc[agent_pos_1_idx]] == 1
@@ -552,9 +552,8 @@ class UEDOvercooked(environment.Environment):
         onion_pos = jnp.zeros((h, w), dtype=jnp.uint8)
         plate_pos = jnp.zeros((h, w), dtype=jnp.uint8)
         dish_pos = jnp.zeros((h, w), dtype=jnp.uint8)
+        pot_status = jnp.ones((h, w), dtype=jnp.uint8) * 23
 
-        pot_status = jnp.ones(
-            (instance.wall_map.reshape(-1).shape), dtype=jnp.uint8) * 23
 
         agent_dir = DIR_TO_VEC.at[instance.agent_dir_idx].get()
 
@@ -574,18 +573,19 @@ class UEDOvercooked(environment.Environment):
             num_agents=2,
             agent_view_size=5
         )
-
+        print("maze_map channels:", maze_map.shape[-1])
+        
         padding = 4
-        obj_tensor = self.get_object_representation(state, maze_map[padding:-padding, padding:-padding, :], mode="oc") # <--- OC ONLY for the policy/oracle
+        obj_tensor = self.get_object_representation(state, maze_map[padding:-padding, padding:-padding, :], mode="oc+ac") # <--- OC ONLY for the policy/oracle
 
         if flatten_objects:
             obj_tensor = obj_tensor.reshape(-1)  # flatten to 1D
 
-        print("Total Observation:", OrderedDict(dict(
-            image=maze_map[padding:-padding, padding:-padding, :],
-            time=state.time,
-            objects=obj_tensor,
-        )))
+        # print("Total Observation:", OrderedDict(dict(
+        #     image=maze_map[padding:-padding, padding:-padding, :],
+        #     time=state.time,
+        #     objects=obj_tensor,
+        # )))
         
         # tmp = pd.DataFrame.from_dict(OrderedDict(dict(
         #     image=maze_map[padding:-padding, padding:-padding, :],
@@ -706,6 +706,7 @@ class UEDOvercooked(environment.Environment):
         spaces_dict = {
             'image': spaces.Box(0, 255, (params.height, params.width, 3)),
             'time': spaces.Discrete(max_episode_steps),
+            "objects": spaces.Box(0.0, 1.0, (params.height, params.width, 23)),
         }
         if self.params.noise_dim > 0:
             spaces_dict.update({
@@ -752,11 +753,11 @@ class UEDOvercooked(environment.Environment):
         instance = self.get_env_instance(jax.random.PRNGKey(0), state)
 
         # Debugging: Print instance object positions
-        print("Instance Object Positions:")
-        print(f"Onion Piles:\n{instance.onion_pile_pos}")
-        print(f"Pots:\n{instance.pot_pos}")
-        print(f"Plates:\n{instance.plate_pile_pos}")
-        print(f"Goals:\n{instance.goal_pos}")
+        # print("Instance Object Positions:")
+        # print(f"Onion Piles:\n{instance.onion_pile_pos}")
+        # print(f"Pots:\n{instance.pot_pos}")
+        # print(f"Plates:\n{instance.plate_pile_pos}")
+        # print(f"Goals:\n{instance.goal_pos}")
 
         # Compute maximum number of each object type
         max_onions = jnp.sum(instance.onion_pile_pos)    # Count of onion piles
@@ -766,7 +767,7 @@ class UEDOvercooked(environment.Environment):
 
         total_objects = max_onions + max_pots + max_plates + max_goals
 
-        print(f"Max Objects -> Onions: {max_onions}, Pots: {max_pots}, Plates: {max_plates}, Goals: {max_goals}")
+        # print(f"Max Objects -> Onions: {max_onions}, Pots: {max_pots}, Plates: {max_plates}, Goals: {max_goals}")
 
         return total_objects  # Total number of objects in the environment
 
@@ -832,7 +833,7 @@ class UEDOvercooked(environment.Environment):
         return jnp.stack(ac_chans, axis=-1).astype(jnp.float32)  # [H, W, 16]
 
 
-    def get_object_representation(self, state: UEDEnvState, maze_map: jnp.ndarray, return_both: bool = False, mode: str = "ac") -> jnp.ndarray:
+    def get_object_representation(self, state: UEDEnvState, maze_map: jnp.ndarray, return_both: bool = False, mode: str = "oc+ac") -> jnp.ndarray:
         """Returns a dynamic, agent-friendly object-centric representation tensor."""
 
         """# mode: "oc", "ac", or "oc+ac" (for future use)
@@ -1010,8 +1011,8 @@ class UEDOvercooked(environment.Environment):
         else:
             raise ValueError(f"Unknown mode '{mode}', expected 'oc', 'ac', or 'oc+ac'.")
 
-        print(f"Final Agent-Friendly Object Tensor Shape: {object_tensor.shape}")
-        print(f"Agent-Friendly Object Tensor: {object_tensor}")
+        # print(f"Final Agent-Friendly Object Tensor Shape: {object_tensor.shape}")
+        # print(f"Agent-Friendly Object Tensor: {object_tensor}")
         return object_tensor
 
 
@@ -1045,7 +1046,7 @@ if __name__ == "__main__":
         plate_pile_pos=instance.plate_pile_pos,
         onion_pile_pos=instance.onion_pile_pos,
         pot_pos=instance.pot_pos,
-        pot_status=jnp.ones((instance.wall_map.reshape(-1).shape), dtype=jnp.uint8) * 23,
+        pot_status=jnp.ones((h, w), dtype=jnp.uint8) * 23,
         onion_pos=jnp.zeros((h, w), dtype=jnp.uint8),
         plate_pos=jnp.zeros((h, w), dtype=jnp.uint8),
         dish_pos=jnp.zeros((h, w), dtype=jnp.uint8),
@@ -1059,16 +1060,16 @@ if __name__ == "__main__":
     obj_grid = env.get_object_representation(state ,maze_map_cropped)
 
     # obj_grid = env.get_object_representation(state)
-    print("Unified Object Grid Shape:", obj_grid.shape)
-    print("Unified Object Grid Shape:", obj_grid)
+    # print("Unified Object Grid Shape:", obj_grid.shape)
+    # print("Unified Object Grid Shape:", obj_grid)
 
-    obj_types = ['onion', 'pot', 'plate', 'goal']
+    obj_types = ['wall','agent','onion','pot','dish','plate','goal']
     for i, name in enumerate(obj_types):
-        print(f"🗺️ {name.capitalize()} Map:\n{obj_grid[:, :, i]}")
+        print(f"{name}:\n{obj_grid[:,:,i]}")
 
-if hasattr(__loader__, 'name'):
-    module_path = __loader__.name
-elif hasattr(__loader__, 'fullname'):
-    module_path = __loader__.fullname
+# if hasattr(__loader__, 'name'):
+#     module_path = __loader__.name
+# elif hasattr(__loader__, 'fullname'):
+#     module_path = __loader__.fullname
 
-register_ued(env_id='Overcooked', entry_point=module_path + ':UEDOvercooked')
+# register_ued(env_id='Overcooked', entry_point=module_path + ':UEDOvercooked')
